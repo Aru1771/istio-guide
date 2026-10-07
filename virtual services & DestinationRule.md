@@ -1,72 +1,77 @@
 The easiest way to remember them is:
 
-VirtualService = How should traffic be routed?
-DestinationRule = What should happen to traffic after it reaches a destination?
+* VirtualService = How should traffic be routed?
+
+* DestinationRule = What should happen to traffic after it reaches a destination?
 
 1. First understand the problem
+----------------------------------
 
 Suppose you have an application:
 
-Frontend
-   |
-   v
-backend-service
-   |
-   +---- backend-v1
-   |
-   +---- backend-v2
+      Frontend
+         |
+         v
+      backend-service
+         |
+         +---- backend-v1
+         |
+         +---- backend-v2
 
 Kubernetes Service normally distributes traffic across the available backend Pods.
 
 For example:
 
-backend-service
-       |
-       +---- Pod v1
-       +---- Pod v1
-       +---- Pod v2
-       +---- Pod v2
+      backend-service
+             |
+             +---- Pod v1
+             +---- Pod v1
+             +---- Pod v2
+             +---- Pod v2
 
 Kubernetes doesn't naturally understand things like:
 
-"Send 90% traffic to v1 and 10% to v2."
+      "Send 90% traffic to v1 and 10% to v2."
 
 or:
 
-"Users with header x-user: beta should go to v2."
+      "Users with header x-user: beta should go to v2."
 
 or:
 
-"If v1 fails, send traffic to v2."
+      "If v1 fails, send traffic to v2."
 
 This is where Istio traffic management comes in.
 
+
 2. VirtualService
+---------------------
 
 Think of a VirtualService as a traffic-routing rule.
 
 It answers:
 
-"Where should this request go?"
+      "Where should this request go?"
 
 For example:
 
-Client
-  |
-  | HTTP request
-  v
-backend.example.com
-  |
-  v
-Istio VirtualService
-  |
-  +------ 90% ------> backend v1
-  |
-  +------ 10% ------> backend v2
+      Client
+        |
+        | HTTP request
+        v
+      backend.example.com
+        |
+        v
+      Istio VirtualService
+        |
+        +------ 90% ------> backend v1
+        |
+        +------ 10% ------> backend v2
 
 The VirtualService controls the routing decision.
 
 3. Simple VirtualService
+-------------------------
 
 Suppose you have:
 
@@ -74,51 +79,52 @@ backend-service
 
 and you want all traffic to go there.
 
-apiVersion: networking.istio.io/v1
-kind: VirtualService
-metadata:
-  name: backend-vs
-spec:
-  hosts:
-  - backend-service
-  http:
-  - route:
-    - destination:
-        host: backend-service
+      apiVersion: networking.istio.io/v1
+      kind: VirtualService
+      metadata:
+        name: backend-vs
+      spec:
+        hosts:
+        - backend-service
+        http:
+        - route:
+          - destination:
+              host: backend-service
 
 The important part is:
 
-route:
-- destination:
-    host: backend-service
+      route:
+      - destination:
+          host: backend-service
 
 It says:
 
 Requests matching this VirtualService should be routed to backend-service.
 
 4. But where does v1/v2 come from?
+-----------------------------------
 
 This is where DestinationRule becomes important.
 
 Suppose your Pods have:
 
-app: backend
-version: v1
+      app: backend
+      version: v1
 
 and:
 
-app: backend
-version: v2
+      app: backend
+      version: v2
 
 We can create subsets.
 
-backend-service
-       |
-       +----------------+
-       |                |
-    subset v1        subset v2
-       |                |
-   version=v1       version=v2
+      backend-service
+             |
+             +----------------+
+             |                |
+          subset v1        subset v2
+             |                |
+         version=v1       version=v2
 
 DestinationRule defines these subsets.
 
@@ -128,72 +134,74 @@ Think of a DestinationRule as defining policies for a destination.
 
 It answers questions like:
 
-"What versions/subsets exist for this service?"
+      "What versions/subsets exist for this service?"
 
 and:
 
-"What connection/load-balancing/circuit-breaking policy should be applied?"
+      "What connection/load-balancing/circuit-breaking policy should be applied?"
 
 Example:
 
-apiVersion: networking.istio.io/v1
-kind: DestinationRule
-metadata:
-  name: backend-dr
-spec:
-  host: backend-service
-
-  subsets:
-  - name: v1
-    labels:
-      version: v1
-
-  - name: v2
-    labels:
-      version: v2
+      apiVersion: networking.istio.io/v1
+      kind: DestinationRule
+      metadata:
+        name: backend-dr
+      spec:
+        host: backend-service
+      
+        subsets:
+        - name: v1
+          labels:
+            version: v1
+      
+        - name: v2
+          labels:
+            version: v2
 
 Now Istio understands:
 
 backend-service
 
-   ├── subset: v1
-   │      └── Pods with version=v1
-   │
-   └── subset: v2
-          └── Pods with version=v2
+      ├── subset: v1
+      │      └── Pods with version=v1
+      │
+      └── subset: v2
+             └── Pods with version=v2
+
 6. Now VirtualService uses those subsets
+-----------------------------------------
 
 DestinationRule defines:
 
-v1
-v2
+      v1
+      v2
 
 VirtualService decides:
 
-How much traffic goes to v1?
-How much traffic goes to v2?
+      How much traffic goes to v1?
+      How much traffic goes to v2?
 
 For example:
 
-apiVersion: networking.istio.io/v1
-kind: VirtualService
-metadata:
-  name: backend-vs
-spec:
-  hosts:
-  - backend-service
-
-  http:
-  - route:
-    - destination:
-        host: backend-service
-        subset: v1
-      weight: 90
-
-    - destination:
-        host: backend-service
-        subset: v2
-      weight: 10
+      apiVersion: networking.istio.io/v1
+      kind: VirtualService
+      metadata:
+        name: backend-vs
+      spec:
+        hosts:
+        - backend-service
+      
+        http:
+        - route:
+          - destination:
+              host: backend-service
+              subset: v1
+            weight: 90
+      
+          - destination:
+              host: backend-service
+              subset: v2
+            weight: 10
 
 Now:
 
@@ -213,6 +221,7 @@ Now:
 This is a classic canary deployment.
 
 7. The easiest way to remember
+------------------------------
 
 Think of a restaurant.
 
@@ -229,6 +238,7 @@ It decides:
             90%            10%
              |              |
            v1 road        v2 road
+
 DestinationRule = Road policy
 
 It defines:
@@ -237,17 +247,18 @@ It defines:
 
 DestinationRule
 
-backend-service
-     |
-     +--- v1
-     |
-     +--- v2
+      backend-service
+           |
+           +--- v1
+           |
+           +--- v2
 
 So:
 
-VirtualService chooses the destination/subset. DestinationRule defines the subsets and destination policies.
+      VirtualService chooses the destination/subset. DestinationRule defines the subsets and destination policies.
 
 8. Very important interview distinction
+----------------------------------------
 
 You might be asked:
 
@@ -275,40 +286,43 @@ VirtualService:
 destination:
   host: backend-service
   subset: v1
+
+  
 9. How does Istio actually implement this?
+------------------------------------------------
 
 This is where your Envoy sidecar knowledge becomes important.
 
 Suppose:
 
-frontend Pod
-   |
-   | request
-   v
-frontend Envoy
-   |
-   | Istio routing rules
-   v
-backend Envoy
-   |
-   v
-backend container
+      frontend Pod
+         |
+         | request
+         v
+      frontend Envoy
+         |
+         | Istio routing rules
+         v
+      backend Envoy
+         |
+         v
+      backend container
 
 Istio's control plane configures Envoy with the routing information.
 
 For example:
 
-VirtualService
-       |
-       v
-Istiod
-       |
-       | xDS configuration
-       v
-Frontend Envoy
-       |
-       v
-Backend
+      VirtualService
+             |
+             v
+      Istiod
+             |
+             | xDS configuration
+             v
+      Frontend Envoy
+             |
+             v
+      Backend
 
 The application doesn't need to know:
 
@@ -318,6 +332,7 @@ The application doesn't need to know:
 The Envoy proxy handles that traffic decision.
 
 10. DestinationRule does more than subsets
+---------------------------------------------
 
 This is an important point.
 
@@ -329,55 +344,56 @@ But that's only one use.
 
 DestinationRule can also configure things such as:
 
-Load balancing
-trafficPolicy:
-  loadBalancer:
-    simple: LEAST_REQUEST
+      Load balancing
+      trafficPolicy:
+        loadBalancer:
+          simple: LEAST_REQUEST
 
 Meaning:
 
-Prefer endpoints with fewer active requests.
+      Prefer endpoints with fewer active requests.
 
 Connection pool
 
 You can control connection behavior:
 
-trafficPolicy:
-  connectionPool:
-    http:
-      http1MaxPendingRequests: 100
-      maxRequestsPerConnection: 10
+      trafficPolicy:
+        connectionPool:
+          http:
+            http1MaxPendingRequests: 100
+            maxRequestsPerConnection: 10
 Outlier detection
 
 You can configure failure-based ejection:
 
-trafficPolicy:
-  outlierDetection:
-    consecutive5xxErrors: 5
-    interval: 5s
-    baseEjectionTime: 30s
+      trafficPolicy:
+        outlierDetection:
+          consecutive5xxErrors: 5
+          interval: 5s
+          baseEjectionTime: 30s
 
 Conceptually:
 
-backend-v1
-   |
-   +---- 500
-   +---- 500
-   +---- 500
-   +---- 500
-   +---- 500
-            |
-            ↓
-       Envoy detects
-       unhealthy endpoint
-            |
-            ↓
-       temporarily eject
-       endpoint from LB
+      backend-v1
+         |
+         +---- 500
+         +---- 500
+         +---- 500
+         +---- 500
+         +---- 500
+                  |
+                  ↓
+             Envoy detects
+             unhealthy endpoint
+                  |
+                  ↓
+             temporarily eject
+             endpoint from LB
 
 This is useful for resilience.
 
 11. VirtualService also does much more than weights
+-----------------------------------------------------
 
 You can route based on:
 
@@ -385,11 +401,13 @@ URI
 match:
 - uri:
     prefix: /api
+  
 HTTP headers
 match:
 - headers:
     x-user:
       exact: beta
+
 URI + headers
 
 For example:
@@ -416,18 +434,18 @@ This is called request-based routing.
 
 Imagine you're releasing:
 
-Payment Service v1
+      Payment Service v1
 
 and you've developed:
 
-Payment Service v2
+      Payment Service v2
 
 You don't want to immediately send 100% traffic to v2.
 
 You deploy:
 
-payment-v1 → 10 Pods
-payment-v2 → 2 Pods
+      payment-v1 → 10 Pods
+      payment-v2 → 2 Pods
 
 DestinationRule:
 
