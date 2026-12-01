@@ -1,4 +1,4 @@
-<img width="1048" height="715" alt="image" src="https://github.com/user-attachments/assets/af775206-e680-434e-8946-583b926149f0" />DestinationRule – The most important topic today
+DestinationRule – The most important topic today
 
 * DestinationRule tells Envoy how to communicate with the destination service.
 
